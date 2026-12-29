@@ -30,6 +30,11 @@ _CCCL_BEGIN_NAMESPACE_CUDA_STD
 template <class _Tp, class _Allocator = allocator<_Tp>>
 class _CCCL_TYPE_VISIBILITY_DEFAULT indirect;
 
+template <class _Tp>
+inline constexpr bool __is_cuda_std_indirect_v = false;
+template <class _Tp, class _Allocator>
+inline constexpr bool __is_cuda_std_indirect_v<indirect<_Tp, _Allocator>> = true;
+
 _CCCL_END_NAMESPACE_CUDA_STD
 
 #include <cuda/std/__cccl/epilogue.h>
