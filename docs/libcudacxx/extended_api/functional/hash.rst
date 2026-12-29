@@ -93,6 +93,11 @@ including padding bytes, are not guaranteed to produce equal hash values.
 xxHash and MurmurHash3 are non-cryptographic hash functions and must not be used
 for security-sensitive hashing.
 
+For ``cuda::std::indirect`` and ``cuda::std::optional`` keys, the contained
+object is hashed instead of the key itself, so the result equals the hash of the
+contained object. All keys of the same type without a contained object have the
+same hash value. Spans of these keys are not supported.
+
 Each specialization accepts an optional seed and hashes either one key or the
 concatenated object representations in a contiguous mutable ``cuda::std::span``
 of keys. Spans with static or dynamic extent are accepted.
