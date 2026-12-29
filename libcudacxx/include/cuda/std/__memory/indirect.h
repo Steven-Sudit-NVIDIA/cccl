@@ -663,24 +663,6 @@ public:
     return ::cuda::std::__indirect::__less(*__lhs, *__rhs);
   }
 
-  //! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator<(const indirect& __lhs, const _Up& __rhs)
-  {
-    return __lhs.valueless_after_move() || ::cuda::std::__indirect::__less(*__lhs, __rhs);
-  }
-
-  //! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator>(const _Up& __lhs, const indirect& __rhs)
-  {
-    return __rhs < __lhs;
-  }
-
   //! @brief Compares the owned objects. A valueless @c indirect is less than any other.
   _CCCL_EXEC_CHECK_DISABLE
   _CCCL_TEMPLATE(class _Up, class _Allocator2)
@@ -692,24 +674,6 @@ public:
       return !__lhs.valueless_after_move() && __rhs.valueless_after_move();
     }
     return ::cuda::std::__indirect::__greater(*__lhs, *__rhs);
-  }
-
-  //! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator>(const indirect& __lhs, const _Up& __rhs)
-  {
-    return !__lhs.valueless_after_move() && ::cuda::std::__indirect::__greater(*__lhs, __rhs);
-  }
-
-  //! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator<(const _Up& __lhs, const indirect& __rhs)
-  {
-    return __rhs > __lhs;
   }
 
   //! @brief Compares the owned objects. A valueless @c indirect is less than any other.
@@ -726,24 +690,6 @@ public:
     return ::cuda::std::__indirect::__less_equal(*__lhs, *__rhs);
   }
 
-  //! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator<=(const indirect& __lhs, const _Up& __rhs)
-  {
-    return __lhs.valueless_after_move() || ::cuda::std::__indirect::__less_equal(*__lhs, __rhs);
-  }
-
-  //! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator>=(const _Up& __lhs, const indirect& __rhs)
-  {
-    return __rhs <= __lhs;
-  }
-
   //! @brief Compares the owned objects. A valueless @c indirect is less than any other.
   _CCCL_EXEC_CHECK_DISABLE
   _CCCL_TEMPLATE(class _Up, class _Allocator2)
@@ -757,25 +703,83 @@ public:
     }
     return ::cuda::std::__indirect::__greater_equal(*__lhs, *__rhs);
   }
-
-  //! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator>=(const indirect& __lhs, const _Up& __rhs)
-  {
-    return !__lhs.valueless_after_move() && ::cuda::std::__indirect::__greater_equal(*__lhs, __rhs);
-  }
-
-  //! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
-  _CCCL_EXEC_CHECK_DISABLE
-  _CCCL_TEMPLATE(class _Up)
-  _CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
-  [[nodiscard]] _CCCL_API friend constexpr bool operator<=(const _Up& __lhs, const indirect& __rhs)
-  {
-    return __rhs >= __lhs;
-  }
 };
+
+// These are not hidden friends, because a friend is also considered for types that only name an indirect in their
+// template arguments, such as iterators. Checking the constraint would then repeat the same comparison and depend on
+// itself. Deducing the indirect operand discards such types before the constraint is checked.
+
+//! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator<(const indirect<_Tp, _Allocator>& __lhs, const _Up& __rhs)
+{
+  return __lhs.valueless_after_move() || ::cuda::std::__indirect::__less(*__lhs, __rhs);
+}
+
+//! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator>(const _Up& __lhs, const indirect<_Tp, _Allocator>& __rhs)
+{
+  return __rhs < __lhs;
+}
+
+//! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator>(const indirect<_Tp, _Allocator>& __lhs, const _Up& __rhs)
+{
+  return !__lhs.valueless_after_move() && ::cuda::std::__indirect::__greater(*__lhs, __rhs);
+}
+
+//! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator<(const _Up& __lhs, const indirect<_Tp, _Allocator>& __rhs)
+{
+  return __rhs > __lhs;
+}
+
+//! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator<=(const indirect<_Tp, _Allocator>& __lhs, const _Up& __rhs)
+{
+  return __lhs.valueless_after_move() || ::cuda::std::__indirect::__less_equal(*__lhs, __rhs);
+}
+
+//! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator>=(const _Up& __lhs, const indirect<_Tp, _Allocator>& __rhs)
+{
+  return __rhs <= __lhs;
+}
+
+//! @brief Compares the owned object with @c __rhs. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator>=(const indirect<_Tp, _Allocator>& __lhs, const _Up& __rhs)
+{
+  return !__lhs.valueless_after_move() && ::cuda::std::__indirect::__greater_equal(*__lhs, __rhs);
+}
+
+//! @brief Compares @c __lhs with the owned object. A valueless @c indirect is less than any value.
+_CCCL_EXEC_CHECK_DISABLE
+_CCCL_TEMPLATE(class _Tp, class _Allocator, class _Up)
+_CCCL_REQUIRES((!__is_cuda_std_indirect_v<_Up>) _CCCL_AND __indirect::__is_ordered_with<_Tp, _Up>)
+[[nodiscard]] _CCCL_API constexpr bool operator<=(const _Up& __lhs, const indirect<_Tp, _Allocator>& __rhs)
+{
+  return __rhs >= __lhs;
+}
 
 template <class _Value>
 _CCCL_DEDUCTION_GUIDE_ATTRIBUTES indirect(_Value) -> indirect<_Value>;
