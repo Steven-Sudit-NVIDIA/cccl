@@ -19,10 +19,11 @@
 
 struct alloc_stats
 {
-  int allocated   = 0;
-  int deallocated = 0;
-  int constructed = 0;
-  int destroyed   = 0;
+  int allocated    = 0;
+  int deallocated  = 0;
+  int constructed  = 0;
+  int destroyed    = 0;
+  int alloc_copied = 0; // copies of the allocator, including rebound ones
 
   TEST_FUNC bool balanced() const
   {
@@ -49,11 +50,22 @@ struct tracking_allocator
       , id(id)
   {}
 
+  TEST_FUNC tracking_allocator(const tracking_allocator& other)
+      : stats(other.stats)
+      , id(other.id)
+  {
+    ++stats->alloc_copied;
+  }
+
   template <class U>
   TEST_FUNC tracking_allocator(const tracking_allocator<U, Propagate>& other)
       : stats(other.stats)
       , id(other.id)
-  {}
+  {
+    ++stats->alloc_copied;
+  }
+
+  tracking_allocator& operator=(const tracking_allocator&) = default;
 
   TEST_FUNC T* allocate(cuda::std::size_t n)
   {

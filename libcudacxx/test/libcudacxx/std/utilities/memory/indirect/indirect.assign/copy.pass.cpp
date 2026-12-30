@@ -38,10 +38,13 @@ TEST_FUNC void test_allocator()
     alloc_stats rhs_stats;
     type lhs(allocator_arg, alloc{&lhs_stats, 1}, 1);
     const type rhs(allocator_arg, alloc{&rhs_stats, 1}, 2);
-    const int* ptr = cuda::std::addressof(*lhs);
+    const int* ptr   = cuda::std::addressof(*lhs);
+    const int copies = lhs_stats.alloc_copied + rhs_stats.alloc_copied;
     assert(cuda::std::addressof(lhs = rhs) == cuda::std::addressof(lhs));
     assert(*lhs == 2);
     assert(cuda::std::addressof(*lhs) == ptr);
+    // Only propagating the allocator needs a copy of it
+    assert(lhs_stats.alloc_copied + rhs_stats.alloc_copied == copies + (Propagate::value ? 1 : 0));
     assert(lhs_stats.allocated == 1);
     assert(rhs_stats.allocated == 1);
     // Only a propagating allocator is replaced
@@ -53,7 +56,9 @@ TEST_FUNC void test_allocator()
   { // unequal allocators construct a new owned object
     type lhs(allocator_arg, alloc{&lhs_stats, 1}, 1);
     const type rhs(allocator_arg, alloc{&rhs_stats, 2}, 2);
-    lhs = rhs;
+    const int copies = lhs_stats.alloc_copied + rhs_stats.alloc_copied;
+    lhs              = rhs;
+    assert(lhs_stats.alloc_copied + rhs_stats.alloc_copied == copies + (Propagate::value ? 1 : 0));
     assert(*lhs == 2);
     assert(*rhs == 2);
     assert(lhs.get_allocator().id == (Propagate::value ? 2 : 1));

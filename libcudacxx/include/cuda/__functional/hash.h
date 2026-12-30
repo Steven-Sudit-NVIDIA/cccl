@@ -66,6 +66,7 @@ public:
   {}
 
   //! @brief Returns the hash value of the selected object, or a fixed value if there is none.
+  // The return type is deduced, because it is the result type of the selected algorithm.
   [[nodiscard]] _CCCL_HOST_DEVICE_API constexpr auto operator()(const _Key& __key) const noexcept
   {
     const typename __projection_t::type* __ptr = __projection_t::__get(__key);
