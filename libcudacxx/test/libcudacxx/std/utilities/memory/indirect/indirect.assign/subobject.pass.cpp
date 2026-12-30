@@ -36,6 +36,7 @@ struct node
 {
   using alloc = tracking_allocator<node, Propagate>;
 
+  // The copy assignment operator of node must not access the source after assigning next, which destroys it
   int value;
   cuda::std::optional<indirect<node, alloc>> next;
 

@@ -247,6 +247,24 @@ private:
     }
   }
 
+  //! @brief Copies the object owned by @c __other. Uses @c __alloc if this requires a new owned object.
+  _CCCL_EXEC_CHECK_DISABLE
+  _CCCL_API _CCCL_CONSTEXPR_CXX20 void __copy_assign_owned(const indirect& __other, _Allocator& __alloc)
+  {
+    if (__other.valueless_after_move())
+    {
+      __destroy_owned();
+    }
+    else if (!valueless_after_move() && __has_equal_allocator(__other))
+    {
+      **this = *__other;
+    }
+    else
+    {
+      __replace_owned(__allocate_and_construct(__alloc, *__other));
+    }
+  }
+
 public:
   //! @brief Constructs the owned object with an empty argument list.
   _CCCL_EXEC_CHECK_DISABLE
@@ -411,6 +429,8 @@ public:
 
   // __other may be a subobject of the object owned by *this, e.g. when removing the head of a linked list. The
   // assignment operators must therefore not access __other after modifying or destroying the previously owned object.
+  // Copy assignment may have to assign to the owned object. Whether that supports a subobject as the source depends on
+  // the assignment operator of _Tp.
 
   //! @brief Copies the object owned by @c __other. Assigns to the owned object if there is one and the allocators are
   //! equal, otherwise constructs a new owned object. Leaves @c *this valueless if @c __other is valueless.
@@ -424,24 +444,15 @@ public:
       return *this;
     }
 
-    constexpr bool __propagate = __alloc_traits::propagate_on_container_copy_assignment::value;
-    _Allocator __alloc(__propagate ? __other.__data_.second() : __data_.second());
-    if (__other.valueless_after_move())
+    if constexpr (__alloc_traits::propagate_on_container_copy_assignment::value)
     {
-      __destroy_owned();
-    }
-    else if (!valueless_after_move() && __has_equal_allocator(__other))
-    {
-      **this = *__other;
+      _Allocator __alloc(__other.__data_.second());
+      __copy_assign_owned(__other, __alloc);
+      __data_.second() = __alloc;
     }
     else
     {
-      __replace_owned(__allocate_and_construct(__alloc, *__other));
-    }
-
-    if constexpr (__propagate)
-    {
-      __data_.second() = __alloc;
+      __copy_assign_owned(__other, __data_.second());
     }
     return *this;
   }
@@ -461,7 +472,7 @@ public:
     {
       _Allocator __alloc(__other.__data_.second());
       __replace_owned(__other.__release_ptr());
-      __data_.second() = __alloc;
+      __data_.second() = ::cuda::std::move(__alloc);
     }
     else if constexpr (__alloc_traits::is_always_equal::value)
     {
