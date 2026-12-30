@@ -44,7 +44,10 @@ TEST_FUNC void test_allocator(int rhs_id)
   { // always constructs a new owned object
     type lhs(allocator_arg, alloc{&lhs_stats, 1}, in_place_type_t<concrete>{}, 1);
     const type rhs(allocator_arg, alloc{&rhs_stats, rhs_id}, in_place_type_t<counting>{}, &counts, 2, 5);
+    const int copies = lhs_stats.alloc_copied + rhs_stats.alloc_copied;
     assert(cuda::std::addressof(lhs = rhs) == cuda::std::addressof(lhs));
+    // One rebound copy each to create and to destroy an object, and one to propagate the allocator
+    assert(lhs_stats.alloc_copied + rhs_stats.alloc_copied == copies + (Propagate::value ? 3 : 2));
     assert(lhs->value == 2);
     assert(lhs->id() == 7);
     assert(rhs->value == 2);

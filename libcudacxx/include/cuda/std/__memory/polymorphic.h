@@ -104,6 +104,7 @@ private:
     [[nodiscard]] _CCCL_API _CCCL_CONSTEXPR_CXX20 virtual __handle __copy(_Allocator& __alloc) const = 0;
 
     //! @brief Moves the owned object into a new control block allocated with @c __alloc.
+    //! @pre @c _Allocator is not always equal
     [[nodiscard]] _CCCL_API _CCCL_CONSTEXPR_CXX20 virtual __handle __move(_Allocator& __alloc) = 0;
 
     //! @brief Destroys the owned object and deallocates the control block with @c __alloc.
@@ -121,12 +122,9 @@ private:
     using __block_alloc _CCCL_NODEBUG  = typename __block_traits::allocator_type;
     using __block_ptr _CCCL_NODEBUG    = typename __block_traits::pointer;
 
-    // An allocator may provide destroy(value_type*), which would destroy only the _Tp subobject. The owned object must
-    // therefore be constructed and destroyed with an allocator for its own type.
-    using __object_traits _CCCL_NODEBUG = typename __alloc_traits::template rebind_traits<_Up>;
-    using __object_alloc _CCCL_NODEBUG  = typename __object_traits::allocator_type;
-
-    // The allocator constructs and destroys the owned object
+    // The allocator constructs and destroys the owned object. This must not be done with _Allocator itself, because an
+    // allocator may provide destroy(value_type*), which would destroy only the _Tp subobject. __block_alloc is used
+    // instead, so that a single rebound copy of the allocator is enough.
     union
     {
       _Up __value_;
@@ -156,9 +154,8 @@ private:
       __block_ptr __ptr              = __block_traits::allocate(__rebound, 1);
       auto __guard                   = ::cuda::std::__make_exception_guard(__deallocate_block{__rebound, __ptr});
       __typed_control_block* __block = ::cuda::std::__construct_at(::cuda::std::__to_raw_pointer(__ptr));
-      __object_alloc __object_rebound(__alloc);
-      __object_traits::construct(
-        __object_rebound, ::cuda::std::addressof(__block->__value_), ::cuda::std::forward<_Args>(__args)...);
+      __block_traits::construct(
+        __rebound, ::cuda::std::addressof(__block->__value_), ::cuda::std::forward<_Args>(__args)...);
       __guard.__complete();
       return __handle{__block, ::cuda::std::addressof(__block->__value_)};
     }
@@ -172,7 +169,15 @@ private:
     _CCCL_EXEC_CHECK_DISABLE
     [[nodiscard]] _CCCL_API _CCCL_CONSTEXPR_CXX20 __handle __move(_Allocator& __alloc) override
     {
-      return __make(__alloc, ::cuda::std::move(__value_));
+      // Being virtual, this function is always instantiated. Do not generate code for allocators that never need it.
+      if constexpr (__alloc_traits::is_always_equal::value)
+      {
+        _CCCL_UNREACHABLE();
+      }
+      else
+      {
+        return __make(__alloc, ::cuda::std::move(__value_));
+      }
     }
 
     _CCCL_EXEC_CHECK_DISABLE
@@ -180,8 +185,7 @@ private:
     {
       __block_alloc __rebound(__alloc);
       __block_ptr __ptr = pointer_traits<__block_ptr>::pointer_to(*this);
-      __object_alloc __object_rebound(__alloc);
-      __object_traits::destroy(__object_rebound, ::cuda::std::addressof(__value_));
+      __block_traits::destroy(__rebound, ::cuda::std::addressof(__value_));
       ::cuda::std::__destroy_at(this);
       __block_traits::deallocate(__rebound, __ptr, 1);
     }
@@ -194,6 +198,12 @@ private:
   _CCCL_API _CCCL_CONSTEXPR_CXX20 void __construct_owned(_Args&&... __args)
   {
     __data_.first() = __typed_control_block<_Up>::__make(__data_.second(), ::cuda::std::forward<_Args>(__args)...);
+  }
+
+  //! @brief Copies the owned object, if there is one, into a new control block allocated with @c __alloc.
+  [[nodiscard]] _CCCL_API _CCCL_CONSTEXPR_CXX20 __handle __copy_owned(_Allocator& __alloc) const
+  {
+    return valueless_after_move() ? __handle{} : __data_.first().__block_->__copy(__alloc);
   }
 
   //! @brief Gives up ownership of the owned object, leaving @c *this valueless.
@@ -270,10 +280,7 @@ public:
   _CCCL_API _CCCL_CONSTEXPR_CXX20 polymorphic(const polymorphic& __other)
       : __data_(__value_init_tag{}, __alloc_traits::select_on_container_copy_construction(__other.__data_.second()))
   {
-    if (!__other.valueless_after_move())
-    {
-      __data_.first() = __other.__data_.first().__block_->__copy(__data_.second());
-    }
+    __data_.first() = __other.__copy_owned(__data_.second());
   }
 
   //! @brief Copies the object owned by @c __other, preserving its type and using the allocator @c __alloc. The result
@@ -282,10 +289,7 @@ public:
   _CCCL_API _CCCL_CONSTEXPR_CXX20 polymorphic(allocator_arg_t, const _Allocator& __alloc, const polymorphic& __other)
       : __data_(__value_init_tag{}, __alloc)
   {
-    if (!__other.valueless_after_move())
-    {
-      __data_.first() = __other.__data_.first().__block_->__copy(__data_.second());
-    }
+    __data_.first() = __other.__copy_owned(__data_.second());
   }
 
   //! @brief Takes ownership of the object owned by @c __other, leaving @c __other valueless.
@@ -407,12 +411,15 @@ public:
     }
 
     // The owned objects may have different types, so the previously owned object cannot be reused
-    constexpr bool __propagate = __alloc_traits::propagate_on_container_copy_assignment::value;
-    _Allocator __alloc(__propagate ? __other.__data_.second() : __data_.second());
-    __replace_owned(__other.valueless_after_move() ? __handle{} : __other.__data_.first().__block_->__copy(__alloc));
-    if constexpr (__propagate)
+    if constexpr (__alloc_traits::propagate_on_container_copy_assignment::value)
     {
+      _Allocator __alloc(__other.__data_.second());
+      __replace_owned(__other.__copy_owned(__alloc));
       __data_.second() = __alloc;
+    }
+    else
+    {
+      __replace_owned(__other.__copy_owned(__data_.second()));
     }
     return *this;
   }
@@ -423,8 +430,6 @@ public:
   _CCCL_API _CCCL_CONSTEXPR_CXX20 polymorphic& operator=(polymorphic&& __other) noexcept(
     __alloc_traits::propagate_on_container_move_assignment::value || __alloc_traits::is_always_equal::value)
   {
-    static_assert(sizeof(_Tp) != 0, // NOLINT(bugprone-sizeof-expression)
-                  "operator=(polymorphic&&) requires T to be complete");
     if (this == ::cuda::std::addressof(__other))
     {
       return *this;
@@ -434,17 +439,26 @@ public:
     {
       _Allocator __alloc(__other.__data_.second());
       __replace_owned(__other.__release_handle());
-      __data_.second() = __alloc;
+      __data_.second() = ::cuda::std::move(__alloc);
     }
-    else if (__other.valueless_after_move() || __has_equal_allocator(__other))
+    else if constexpr (__alloc_traits::is_always_equal::value)
     {
       __replace_owned(__other.__release_handle());
     }
     else
     {
-      const __handle __owned = __other.__data_.first().__block_->__move(__data_.second());
-      __other.__destroy_owned();
-      __replace_owned(__owned);
+      static_assert(sizeof(_Tp) != 0, // NOLINT(bugprone-sizeof-expression)
+                    "operator=(polymorphic&&) requires T to be complete");
+      if (__other.valueless_after_move() || __has_equal_allocator(__other))
+      {
+        __replace_owned(__other.__release_handle());
+      }
+      else
+      {
+        const __handle __owned = __other.__data_.first().__block_->__move(__data_.second());
+        __other.__destroy_owned();
+        __replace_owned(__owned);
+      }
     }
     return *this;
   }

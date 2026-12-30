@@ -18,6 +18,19 @@
 
 #include "test_macros.h"
 
+// Never completed, so that the instantiations below cannot see a complete type
+struct never_completed;
+
+TEST_FUNC void move_assign(cuda::std::polymorphic<never_completed>& lhs, cuda::std::polymorphic<never_completed>& rhs)
+{
+  lhs = cuda::std::move(rhs);
+}
+
+TEST_FUNC void swap_members(cuda::std::polymorphic<never_completed>& lhs, cuda::std::polymorphic<never_completed>& rhs)
+{
+  lhs.swap(rhs);
+}
+
 struct node;
 
 struct holder
