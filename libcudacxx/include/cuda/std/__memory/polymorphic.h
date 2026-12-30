@@ -43,6 +43,7 @@
 #include <cuda/std/__utility/forward.h>
 #include <cuda/std/__utility/in_place.h>
 #include <cuda/std/__utility/move.h>
+#include <cuda/std/__utility/swap.h>
 #include <cuda/std/initializer_list>
 
 #include <cuda/std/__cccl/prologue.h>
@@ -227,6 +228,13 @@ private:
     }
   }
 
+  //! @brief Destroys the owned object, if there is one, and takes ownership of @c __owned.
+  _CCCL_API _CCCL_CONSTEXPR_CXX20 void __replace_owned(__handle __owned) noexcept
+  {
+    __destroy_owned();
+    __data_.first() = __owned;
+  }
+
   template <class _Up, class... _Args>
   static constexpr bool __can_own =
     derived_from<_Up, _Tp> && is_constructible_v<_Up, _Args...> && is_copy_constructible_v<_Up>;
@@ -381,6 +389,91 @@ public:
   {
     static_assert(sizeof(_Tp) != 0, "~polymorphic() requires T to be complete"); // NOLINT(bugprone-sizeof-expression)
     __destroy_owned();
+  }
+
+  // __other may be a subobject of the object owned by *this, e.g. when removing the head of a linked list. The
+  // assignment operators must therefore not access __other after destroying the previously owned object.
+
+  //! @brief Replaces the owned object with a copy of the object owned by @c __other, preserving its type. Leaves
+  //! @c *this valueless if @c __other is valueless. Has no effect if copying throws.
+  _CCCL_EXEC_CHECK_DISABLE
+  _CCCL_API _CCCL_CONSTEXPR_CXX20 polymorphic& operator=(const polymorphic& __other)
+  {
+    static_assert(sizeof(_Tp) != 0, // NOLINT(bugprone-sizeof-expression)
+                  "operator=(const polymorphic&) requires T to be complete");
+    if (this == ::cuda::std::addressof(__other))
+    {
+      return *this;
+    }
+
+    // The owned objects may have different types, so the previously owned object cannot be reused
+    constexpr bool __propagate = __alloc_traits::propagate_on_container_copy_assignment::value;
+    _Allocator __alloc(__propagate ? __other.__data_.second() : __data_.second());
+    __replace_owned(__other.valueless_after_move() ? __handle{} : __other.__data_.first().__block_->__copy(__alloc));
+    if constexpr (__propagate)
+    {
+      __data_.second() = __alloc;
+    }
+    return *this;
+  }
+
+  //! @brief Takes ownership of the object owned by @c __other if the allocator propagates or the allocators are equal.
+  //! Otherwise move constructs a new owned object of the same type. Leaves @c __other valueless, unless it is @c *this.
+  _CCCL_EXEC_CHECK_DISABLE
+  _CCCL_API _CCCL_CONSTEXPR_CXX20 polymorphic& operator=(polymorphic&& __other) noexcept(
+    __alloc_traits::propagate_on_container_move_assignment::value || __alloc_traits::is_always_equal::value)
+  {
+    static_assert(sizeof(_Tp) != 0, // NOLINT(bugprone-sizeof-expression)
+                  "operator=(polymorphic&&) requires T to be complete");
+    if (this == ::cuda::std::addressof(__other))
+    {
+      return *this;
+    }
+
+    if constexpr (__alloc_traits::propagate_on_container_move_assignment::value)
+    {
+      _Allocator __alloc(__other.__data_.second());
+      __replace_owned(__other.__release_handle());
+      __data_.second() = __alloc;
+    }
+    else if (__other.valueless_after_move() || __has_equal_allocator(__other))
+    {
+      __replace_owned(__other.__release_handle());
+    }
+    else
+    {
+      const __handle __owned = __other.__data_.first().__block_->__move(__data_.second());
+      __other.__destroy_owned();
+      __replace_owned(__owned);
+    }
+    return *this;
+  }
+
+  //! @brief Exchanges the owned objects without accessing them. Also exchanges the allocators if they propagate on
+  //! swap.
+  //! @pre The allocators are equal or propagate on swap
+  _CCCL_EXEC_CHECK_DISABLE
+  _CCCL_API constexpr void swap(polymorphic& __other) noexcept(
+    __alloc_traits::propagate_on_container_swap::value || __alloc_traits::is_always_equal::value)
+  {
+    if constexpr (__alloc_traits::propagate_on_container_swap::value)
+    {
+      using ::cuda::std::swap;
+      swap(__data_.second(), __other.__data_.second());
+    }
+    else
+    {
+      _CCCL_ASSERT(__has_equal_allocator(__other), "polymorphic::swap called with unequal allocators");
+    }
+    const __handle __owned  = __data_.first();
+    __data_.first()         = __other.__data_.first();
+    __other.__data_.first() = __owned;
+  }
+
+  //! @brief Equivalent to @c __lhs.swap(__rhs).
+  _CCCL_API friend constexpr void swap(polymorphic& __lhs, polymorphic& __rhs) noexcept(noexcept(__lhs.swap(__rhs)))
+  {
+    __lhs.swap(__rhs);
   }
 
   //! @brief Accesses the owned object.
